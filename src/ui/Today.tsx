@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addDays, formatLong, type ISODate } from '../domain/dates';
 import { isFlexible, type Task } from '../domain/model';
+import { scheduleFamily, shortSchedule } from '../domain/labels';
+import './freq.css';
 import { itemsForDay, periodScore, quotaPeriod, quotaState } from '../domain/scoring';
 import { Banner, Check, Ring, TaskBadge, groupByCategory } from './components';
 import { isIOS, isStandalone, useStore } from './hooks';
@@ -127,7 +129,7 @@ function FixedRow({ task, date, disabled }: { task: Task; date: ISODate; disable
     <li class={`row ${all ? 'done' : ''}`} style={{ '--c': task.color }}>
       <TaskBadge task={task} />
       <div class="row-main">
-        <div class="row-title">{task.name}</div>
+        <div class="row-title">{task.name}<Freq task={task} /></div>
         {task.notes && <div class="row-sub">{task.notes}</div>}
         {!single && (
           <div class="slots">
@@ -160,7 +162,7 @@ function FlexRow({ task, date, today, disabled }: { task: Task; date: ISODate; t
     <li class={`row ${reached ? 'done' : ''}`} style={{ '--c': task.color }}>
       <TaskBadge task={task} />
       <div class="row-main">
-        <div class="row-title">{task.name}</div>
+        <div class="row-title">{task.name}<Freq task={task} /></div>
         <div class="row-sub">
           <span class={`quota ${reached ? 'met' : ''}`}>{Math.min(doneCount, 99)} of {times} {unit}</span>
           {thisDay > 0 && <> · {thisDay}× on this day</>}
@@ -191,4 +193,8 @@ function ShareGlyph() {
       <path d="M12 3v12M8 7l4-4 4 4M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   );
+}
+
+function Freq({ task }: { task: Task }) {
+  return <span class={`freq freq-${scheduleFamily(task.schedule)}`}>{shortSchedule(task.schedule)}</span>;
 }
