@@ -1,0 +1,16 @@
+/* Frequency labels on the Today screen */
+.freq {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 99px; vertical-align: 2px;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap;
+}
+.freq-daily { background: #e3f0ec; color: #24645a; }
+.freq-days { background: #fbf0dc; color: #8a5a12; }
+.freq-weekly { background: #e3ecf7; color: #2d5a8c; }
+.freq-monthly { background: #eee8f6; color: #5a4a91; }
+@media (prefers-color-scheme: dark) {
+  .freq-daily { background: #1f3530; color: #7fcab8; }
+  .freq-days { background: #3a2f1a; color: #f0c77a; }
+  .freq-weekly { background: #1e2c3d; color: #8fb6e6; }
+  .freq-monthly { background: #2a2540; color: #b8a8ea; }
+}
+.row.done .freq { opacity: 0.6; }
