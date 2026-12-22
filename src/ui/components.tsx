@@ -22,7 +22,7 @@ export function Ring({ pct, size = 128, stroke = 12, label, sub }: {
     <div class="ring" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" stroke-width={stroke} />
-        {pct !== null && (
+        {pct !== null && pct > 0 && (
           <circle
             cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--accent)" stroke-width={stroke}
             stroke-linecap="round" stroke-dasharray={`${(c * value) / 100} ${c}`}
