@@ -3,6 +3,7 @@ import { addDays, formatLong, type ISODate } from '../domain/dates';
 import { isFlexible, type Task } from '../domain/model';
 import { scheduleFamily, shortSchedule } from '../domain/labels';
 import './freq.css';
+import './daydetail.css';
 import { itemsForDay, periodScore, quotaPeriod, quotaState } from '../domain/scoring';
 import { Banner, Check, Ring, TaskBadge, groupByCategory } from './components';
 import { isIOS, isStandalone, useStore } from './hooks';
@@ -109,7 +110,7 @@ export function Today({ today, date, setDate, goTo, installPrompt }: Props) {
               <h3 class="group-title">{g.name}</h3>
               <ul class="list card">
                 {g.items.map((r) => r.kind === 'fixed'
-                  ? <FixedRow key={r.task.id} task={r.task} date={date} disabled={isFuture} />
+                  ? <FixedRow key={r.task.id} task={r.task} date={date} disabled={isFuture} past={date < today} />
                   : <FlexRow key={r.task.id} task={r.task} date={date} today={today} disabled={isFuture} />)}
               </ul>
             </div>
@@ -120,7 +121,7 @@ export function Today({ today, date, setDate, goTo, installPrompt }: Props) {
   );
 }
 
-function FixedRow({ task, date, disabled }: { task: Task; date: ISODate; disabled: boolean }) {
+function FixedRow({ task, date, disabled, past }: { task: Task; date: ISODate; disabled: boolean; past: boolean }) {
   const [state, store] = useStore();
   const done = state.index.slotsDone(task.id, date);
   const all = task.slots.every((_, i) => done.has(i));
@@ -129,7 +130,7 @@ function FixedRow({ task, date, disabled }: { task: Task; date: ISODate; disable
     <li class={`row ${all ? 'done' : ''}`} style={{ '--c': task.color }}>
       <TaskBadge task={task} />
       <div class="row-main">
-        <div class="row-title">{task.name}<Freq task={task} /></div>
+        <div class="row-title">{task.name}<Freq task={task} />{past && !all && <span class="missed-tag">{single ? 'Missed' : `${task.slots.length - task.slots.filter((_, i) => done.has(i)).length} missed`}</span>}</div>
         {task.notes && <div class="row-sub">{task.notes}</div>}
         {!single && (
           <div class="slots">
