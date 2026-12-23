@@ -67,7 +67,7 @@ export function App() {
       <main>
         {screen === 'today' && <Today today={today} date={date} setDate={setDate} goTo={setScreen} installPrompt={installPrompt} />}
         {screen === 'tasks' && <Tasks today={today} />}
-        {screen === 'scores' && <Scores today={today} />}
+        {screen === 'scores' && <Scores today={today} openDay={(d) => { setDate(d); setScreen('today'); }} />}
         {screen === 'settings' && <Settings installPrompt={installPrompt} />}
       </main>
     </div>
