@@ -1,6 +1,6 @@
 {
   "name": "mytrack",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "MyTrack - recurring task checklist with scores (stage 1, local only)",
   "scripts": {
     "dev": "vite",

@@ -1,9 +1,10 @@
 import { addDays, type ISODate } from '../domain/dates';
 import {
-  type BackupFile, type Category, type CheckOff, type Settings, type Task, SCHEMA_VERSION,
+  type BackupFile, type Category, type CheckOff, type Settings, type Task, SCHEMA_VERSION, isFlexible,
 } from '../domain/model';
 import { CheckIndex } from '../domain/scoring';
-import type { Repository, Snapshot } from '../storage/repository';
+import { fixedCheckId, upgradeCheckOffs } from '../domain/upgrade';
+import type { Change, Repository } from '../storage/repository';
 
 export function uuid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -23,12 +24,18 @@ export interface State {
   saveError: string | null;
 }
 
-export type TaskDraft = Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'pauses' | 'archivedOn'> & { id?: string };
+export type TaskDraft = Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'pauses' | 'archivedOn'> & { id?: string };
 
 const defaultSettings = (): Settings => ({
   id: 'settings', firstUseAt: Date.now(), backupReminderDays: 7, updatedAt: Date.now(),
 });
 
+const live = <T extends { deletedAt?: number }>(list: T[]): T[] => list.filter((r) => !r.deletedAt);
+
+const asDeleted = <T extends { updatedAt: number; deletedAt?: number }>(r: T, now: number): T =>
+  ({ ...r, updatedAt: now, deletedAt: now });
+
+/** In-memory state holds only live records; records marked as deleted stay in storage. */
 export class AppStore {
   state: State = {
     ready: false, tasks: [], categories: [], checkOffs: [], settings: defaultSettings(),
@@ -51,8 +58,8 @@ export class AppStore {
   }
 
   /** Persist in the background; the screen has already updated. */
-  private persist(p: Promise<void>) {
-    p.catch((e) => {
+  private persist(...changes: Change[]) {
+    this.repo.write(changes).catch((e) => {
       console.error(e);
       this.set({ saveError: 'A change could not be saved on this device. Please export a backup.' });
     });
@@ -60,19 +67,21 @@ export class AppStore {
 
   async init(): Promise<void> {
     const snap = await this.repo.loadAll();
-    let { settings, categories } = snap;
+    let { settings } = snap;
+    const tasks = live(snap.tasks);
+    let categories = live(snap.categories);
     if (!settings) {
       settings = defaultSettings();
-      await this.repo.put('settings', settings);
+      await this.repo.write([{ store: 'settings', record: settings }]);
     }
-    if (categories.length === 0 && snap.tasks.length === 0) {
+    if (categories.length === 0 && tasks.length === 0) {
       const now = Date.now();
       const health: Category = { id: uuid(), name: 'Health', order: 0, createdAt: now, updatedAt: now };
       categories = [health];
-      await this.repo.put('categories', health);
+      await this.repo.write([{ store: 'categories', record: health }]);
     }
     this.set({
-      ready: true, tasks: snap.tasks, categories: sortCats(categories), checkOffs: snap.checkOffs, settings,
+      ready: true, tasks, categories: sortCats(categories), checkOffs: live(snap.checkOffs), settings,
     });
   }
 
@@ -86,20 +95,23 @@ export class AppStore {
       : { ...draft, id: uuid(), pauses: [], createdAt: now, updatedAt: now };
     const tasks = existing ? this.state.tasks.map((t) => (t.id === task.id ? task : t)) : [...this.state.tasks, task];
     this.set({ tasks });
-    this.persist(this.repo.put('tasks', task));
     // Slots removed from a task: drop their check-offs so they don't linger.
-    if (existing && task.slots.length < existing.slots.length) {
-      const stale = this.state.checkOffs.filter((c) => c.taskId === task.id && c.slot >= task.slots.length);
-      this.dropCheckOffs(stale);
-    }
+    const stale = existing && task.slots.length < existing.slots.length
+      ? this.state.checkOffs.filter((c) => c.taskId === task.id && c.slot >= task.slots.length)
+      : [];
+    this.persist({ store: 'tasks', record: task }, ...this.dropFromState(stale));
     return task;
   }
 
   deleteTask(id: string, withHistory: boolean, today: ISODate) {
     if (withHistory) {
+      const task = this.state.tasks.find((t) => t.id === id);
+      if (!task) return;
       this.set({ tasks: this.state.tasks.filter((t) => t.id !== id) });
-      this.persist(this.repo.remove('tasks', id));
-      this.dropCheckOffs(this.state.checkOffs.filter((c) => c.taskId === id));
+      this.persist(
+        { store: 'tasks', record: asDeleted(task, Date.now()) },
+        ...this.dropFromState(this.state.checkOffs.filter((c) => c.taskId === id)),
+      );
     } else {
       this.updateTask(id, (t) => ({ ...t, archivedOn: today }));
     }
@@ -123,23 +135,32 @@ export class AppStore {
     if (!t) return;
     const next = { ...fn(t), updatedAt: Date.now() };
     this.set({ tasks: this.state.tasks.map((x) => (x.id === id ? next : x)) });
-    this.persist(this.repo.put('tasks', next));
+    this.persist({ store: 'tasks', record: next });
   }
 
   // ---------- check-offs ----------
 
   private addCheckOff(taskId: string, date: ISODate, slot: number) {
     const now = Date.now();
-    const c: CheckOff = { id: uuid(), taskId, date, slot, at: now, createdAt: now, updatedAt: now };
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const id = isFlexible(task.schedule) ? uuid() : fixedCheckId(taskId, date, slot);
+    const c: CheckOff = { id, taskId, date, slot, at: now, createdAt: now, updatedAt: now };
     this.set({ checkOffs: [...this.state.checkOffs, c] });
-    this.persist(this.repo.put('checkOffs', c));
+    this.persist({ store: 'checkOffs', record: c });
+  }
+
+  /** Takes check-offs off the screen and returns the changes that mark them as deleted in storage. */
+  private dropFromState(list: CheckOff[]): Change[] {
+    if (list.length === 0) return [];
+    const now = Date.now();
+    const ids = new Set(list.map((c) => c.id));
+    this.set({ checkOffs: this.state.checkOffs.filter((c) => !ids.has(c.id)) });
+    return list.map((c) => ({ store: 'checkOffs', record: asDeleted(c, now) }));
   }
 
   private dropCheckOffs(list: CheckOff[]) {
-    if (list.length === 0) return;
-    const ids = new Set(list.map((c) => c.id));
-    this.set({ checkOffs: this.state.checkOffs.filter((c) => !ids.has(c.id)) });
-    this.persist(this.repo.removeMany('checkOffs', [...ids]));
+    this.persist(...this.dropFromState(list));
   }
 
   toggleSlot(taskId: string, date: ISODate, slot: number) {
@@ -164,7 +185,7 @@ export class AppStore {
     const order = Math.max(-1, ...this.state.categories.map((c) => c.order)) + 1;
     const c: Category = { id: uuid(), name: name.trim(), order, createdAt: now, updatedAt: now };
     this.set({ categories: [...this.state.categories, c] });
-    this.persist(this.repo.put('categories', c));
+    this.persist({ store: 'categories', record: c });
     return c;
   }
 
@@ -187,16 +208,17 @@ export class AppStore {
   }
 
   deleteCategory(id: string) {
-    if (this.categoryInUse(id)) return;
+    const cat = this.state.categories.find((c) => c.id === id);
+    if (!cat || this.categoryInUse(id)) return;
     this.set({ categories: this.state.categories.filter((c) => c.id !== id) });
-    this.persist(this.repo.remove('categories', id));
+    this.persist({ store: 'categories', record: asDeleted(cat, Date.now()) });
   }
 
   private updateCategories(fn: (cs: Category[]) => Category[]) {
     const before = new Map(this.state.categories.map((c) => [c.id, c]));
     const next = sortCats(fn(this.state.categories));
     this.set({ categories: next });
-    for (const c of next) if (before.get(c.id) !== c) this.persist(this.repo.put('categories', c));
+    this.persist(...next.filter((c) => before.get(c.id) !== c).map((c): Change => ({ store: 'categories', record: c })));
   }
 
   // ---------- settings & backup ----------
@@ -204,7 +226,7 @@ export class AppStore {
   updateSettings(patch: Partial<Settings>) {
     const s = { ...this.state.settings, ...patch, updatedAt: Date.now() };
     this.set({ settings: s });
-    this.persist(this.repo.put('settings', s));
+    this.persist({ store: 'settings', record: s });
   }
 
   exportBackup(): BackupFile {
@@ -215,16 +237,30 @@ export class AppStore {
     };
   }
 
+  /** Replaces all data: current records missing from the backup are marked as deleted. */
   async importBackup(b: BackupFile): Promise<void> {
-    const snap: Snapshot = {
-      tasks: b.tasks, categories: b.categories, checkOffs: b.checkOffs,
-      settings: { ...b.settings, lastBackupAt: Date.now(), updatedAt: Date.now() },
+    const now = Date.now();
+    const restored = <T extends { updatedAt: number }>(list: T[]) => list.map((r) => ({ ...r, updatedAt: now }));
+    const missing = <T extends { id: string; updatedAt: number; deletedAt?: number }>(current: T[], next: T[]) => {
+      const ids = new Set(next.map((r) => r.id));
+      return current.filter((r) => !ids.has(r.id)).map((r) => asDeleted(r, now));
     };
-    await this.repo.replaceAll(snap);
-    this.set({
-      tasks: snap.tasks, categories: sortCats(snap.categories), checkOffs: snap.checkOffs,
-      settings: snap.settings!, saveError: null,
-    });
+    const tasks = restored(b.tasks);
+    const categories = restored(b.categories);
+    const checkOffs = restored(b.checkOffs);
+    const settings: Settings = { ...b.settings, lastBackupAt: now, updatedAt: now };
+    await this.repo.write([
+      ...[...missing(this.state.tasks, tasks), ...tasks].map((record): Change => ({ store: 'tasks', record })),
+      ...[...missing(this.state.categories, categories), ...categories].map((record): Change => ({ store: 'categories', record })),
+      ...[...missing(this.state.checkOffs, checkOffs), ...checkOffs].map((record): Change => ({ store: 'checkOffs', record })),
+      { store: 'settings', record: settings },
+    ]);
+    this.set({ tasks, categories: sortCats(categories), checkOffs, settings, saveError: null });
+  }
+
+  /** The data as it was before the last storage upgrade, or null if there is none. */
+  async safetyCopy(): Promise<BackupFile | null> {
+    return (await this.repo.loadSafetyCopy())?.backup ?? null;
   }
 }
 
@@ -232,7 +268,7 @@ function sortCats(cs: Category[]): Category[] {
   return [...cs].sort((a, b) => a.order - b.order);
 }
 
-/** Checks a parsed JSON file and returns a backup or an error message. */
+/** Checks a parsed JSON file and returns a backup in the current format, or an error message. */
 export function parseBackup(raw: unknown): BackupFile | string {
   const b = raw as Partial<BackupFile>;
   if (!b || typeof b !== 'object' || b.app !== 'MyTrack') return 'This is not a MyTrack backup file.';
@@ -245,8 +281,12 @@ export function parseBackup(raw: unknown): BackupFile | string {
   const bad = b.tasks.find((t) => !t?.id || !t.name || !t.schedule || !Array.isArray(t.slots) || !t.startDate)
     ?? b.checkOffs.find((c) => !c?.id || !c.taskId || !/^\d{4}-\d{2}-\d{2}$/.test(c.date ?? ''));
   if (bad) return 'The backup file contains damaged records.';
+  const tasks = live(b.tasks).map((t) => ({ ...t, pauses: Array.isArray(t.pauses) ? t.pauses : [] }));
   return {
     ...b,
-    tasks: b.tasks.map((t) => ({ ...t, pauses: Array.isArray(t.pauses) ? t.pauses : [] })),
+    schemaVersion: SCHEMA_VERSION,
+    tasks,
+    categories: live(b.categories),
+    checkOffs: upgradeCheckOffs(tasks, live(b.checkOffs)),
   } as BackupFile;
 }

@@ -1,5 +1,6 @@
-import type { Category, CheckOff, Settings, Task } from '../domain/model';
+import type { BackupFile, Category, CheckOff, Settings, Task } from '../domain/model';
 
+/** Everything stored on the device, including records marked as deleted (`deletedAt`). */
 export interface Snapshot {
   tasks: Task[];
   categories: Category[];
@@ -7,16 +8,27 @@ export interface Snapshot {
   settings: Settings | null;
 }
 
-export type StoreName = 'tasks' | 'categories' | 'checkOffs' | 'settings';
+export type Change =
+  | { store: 'tasks'; record: Task }
+  | { store: 'categories'; record: Category }
+  | { store: 'checkOffs'; record: CheckOff }
+  | { store: 'settings'; record: Settings };
+
+export type StoreName = Change['store'];
+
+/** Copy of the data as it was before an upgrade of the storage format. */
+export interface SafetyCopy {
+  id: string;
+  backup: BackupFile;
+}
 
 /**
- * Storage abstraction. Stage 1 uses IndexedDB on the device; stage 2 swaps in an
- * implementation that talks to the server API, without changing the screens.
+ * Storage on the device. Records are never removed, only marked with `deletedAt`,
+ * so that a later sync can pass deletions on to other devices.
  */
 export interface Repository {
   loadAll(): Promise<Snapshot>;
-  put(store: StoreName, record: { id: string }): Promise<void>;
-  remove(store: StoreName, id: string): Promise<void>;
-  removeMany(store: StoreName, ids: string[]): Promise<void>;
-  replaceAll(snapshot: Snapshot): Promise<void>;
+  /** Adds or replaces records. Either all changes are saved or none. */
+  write(changes: Change[]): Promise<void>;
+  loadSafetyCopy(): Promise<SafetyCopy | null>;
 }

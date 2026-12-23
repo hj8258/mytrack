@@ -16,15 +16,16 @@ export function Settings({ installPrompt }: { installPrompt: { prompt: () => voi
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string | null>(null);
+  const [safety, setSafety] = useState<BackupFile | null>(null);
 
   useEffect(() => {
+    store.safetyCopy().then(setSafety).catch(() => {});
     navigator.storage?.persisted?.().then(setPersisted).catch(() => {});
     navigator.storage?.estimate?.().then((e) => e.usage !== undefined && setUsage(`${(e.usage / 1024).toFixed(0)} KB`)).catch(() => {});
   }, []);
 
-  const exportBackup = async () => {
-    const data = JSON.stringify(store.exportBackup(), null, 1);
-    const name = `mytrack-backup-${todayOf()}.json`;
+  const saveFile = async (backup: BackupFile, name: string, isCurrent: boolean) => {
+    const data = JSON.stringify(backup, null, 1);
     const file = new File([data], name, { type: 'application/json' });
     try {
       if (isIOS() && navigator.canShare?.({ files: [file] })) {
@@ -35,12 +36,14 @@ export function Settings({ installPrompt }: { installPrompt: { prompt: () => voi
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       }
-      store.updateSettings({ lastBackupAt: Date.now() });
+      if (isCurrent) store.updateSettings({ lastBackupAt: Date.now() });
       setMsg({ kind: 'info', text: `Backup saved as ${name}.` });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setMsg({ kind: 'error', text: 'The backup could not be saved.' });
     }
   };
+
+  const exportBackup = () => saveFile(store.exportBackup(), `mytrack-backup-${todayOf()}.json`, true);
 
   const pickFile = async (f: File | undefined) => {
     if (!f) return;
@@ -125,6 +128,12 @@ export function Settings({ installPrompt }: { installPrompt: { prompt: () => voi
             <option value={30}>Every month</option>
           </select>
         </label>
+        {safety && (
+          <p class="muted small">
+            MyTrack kept a copy of your data from before its last storage update ({new Date(safety.exportedAt).toLocaleDateString()}).{' '}
+            <button type="button" class="link-btn" onClick={() => saveFile(safety, 'mytrack-before-update.json', false)}>Save that copy</button>
+          </p>
+        )}
       </div>
 
       <div class="card">

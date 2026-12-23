@@ -40,6 +40,8 @@ export interface Task {
   archivedOn?: ISODate;
   createdAt: number;
   updatedAt: number;
+  /** Set when the record is deleted. It stays stored so sync can pass the deletion on. */
+  deletedAt?: number;
 }
 
 export interface Category {
@@ -48,9 +50,12 @@ export interface Category {
   order: number;
   createdAt: number;
   updatedAt: number;
+  /** Set when the record is deleted. It stays stored so sync can pass the deletion on. */
+  deletedAt?: number;
 }
 
 export interface CheckOff {
+  /** Predictable for fixed tasks (see fixedCheckId), random for flexible ones. */
   id: string;
   taskId: string;
   /** The day this check-off counts for. */
@@ -61,6 +66,8 @@ export interface CheckOff {
   at: number;
   createdAt: number;
   updatedAt: number;
+  /** Set when the record is deleted. It stays stored so sync can pass the deletion on. */
+  deletedAt?: number;
 }
 
 export interface Settings {
@@ -73,7 +80,8 @@ export interface Settings {
   updatedAt: number;
 }
 
-export const SCHEMA_VERSION = 1;
+/** 2 (app 0.4.0): deletedAt markers, predictable IDs for check-offs of fixed tasks. */
+export const SCHEMA_VERSION = 2;
 
 export interface BackupFile {
   app: 'MyTrack';
