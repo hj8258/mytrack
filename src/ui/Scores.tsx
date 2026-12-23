@@ -7,9 +7,11 @@ import {
   type PeriodKind, dailySeries, periodRange, periodScore, quotaState, weeksOfMonth,
 } from '../domain/scoring';
 import { TaskBadge } from './components';
+import { DayDetail } from './DayDetail';
 import { useStore } from './hooks';
 
-export function Scores({ today }: { today: ISODate }) {
+export function Scores({ today, openDay }: { today: ISODate; openDay: (d: ISODate) => void }) {
+  const [picked, setPicked] = useState<ISODate | null>(null);
   const [state] = useStore();
   const { tasks, index } = state;
   const [days, setDays] = useState<30 | 90>(30);
@@ -87,7 +89,8 @@ export function Scores({ today }: { today: ISODate }) {
             <button type="button" class={days === 90 ? 'on' : ''} onClick={() => setDays(90)}>90 days</button>
           </div>
         </div>
-        <TrendChart series={series} avg={avg} />
+        <TrendChart series={series} avg={avg} onPick={setPicked} />
+        <p class="muted small chart-hint">Tap a day to see its score and what was missed.</p>
       </div>
 
       <div class="card">
@@ -123,11 +126,12 @@ export function Scores({ today }: { today: ISODate }) {
           </ul>
         )}
       </div>
+      {picked && <DayDetail date={picked} today={today} onClose={() => setPicked(null)} onOpenDay={(d) => { setPicked(null); openDay(d); }} />}
     </section>
   );
 }
 
-function TrendChart({ series, avg }: { series: ReturnType<typeof dailySeries>; avg: number | null }) {
+function TrendChart({ series, avg, onPick }: { series: ReturnType<typeof dailySeries>; avg: number | null; onPick: (d: ISODate) => void }) {
   const W = 640, H = 180, L = 34, R = 8, T = 10, B = 24;
   const n = series.length;
   const bw = (W - L - R) / n;
@@ -152,6 +156,9 @@ function TrendChart({ series, avg }: { series: ReturnType<typeof dailySeries>; a
                   rx={Math.min(3, bw * 0.3)} class={score.pct === 100 ? 'bar-full' : 'bar-part'}>
                   <title>{`${formatShort(date)}: ${score.pct}% (${score.done} of ${score.due})`}</title>
                 </rect>}
+            <rect x={x} y={T} width={bw} height={H - T - B + 4} class="hit" onClick={() => onPick(date)}>
+              <title>{`${formatShort(date)}: ${score.pct === null ? 'nothing due' : `${score.pct}%`}`}</title>
+            </rect>
             {showLabel && <text x={x + bw / 2} y={H - 6} class="axis" text-anchor="middle">{formatShort(date)}</text>}
           </g>
         );
