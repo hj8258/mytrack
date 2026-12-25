@@ -2,27 +2,32 @@ import { useEffect, useState } from 'preact/hooks';
 import { today as todayOf } from '../domain/dates';
 import type { BackupFile } from '../domain/model';
 import { parseBackup } from '../app/store';
+import { BUILD_LABEL } from '../config';
+import { Account } from './Account';
 import { Banner, Modal } from './components';
-import { isIOS, isStandalone, useStore } from './hooks';
+import { isIOS, isStandalone, useStore, useSync } from './hooks';
 
 declare const __APP_VERSION__: string;
+declare const __BUILD_TIME__: string;
 
 export function Settings({ installPrompt }: { installPrompt: { prompt: () => void } | null }) {
   const [state, store] = useStore();
   const { categories, settings } = state;
+  const email = useSync()?.[0].email ?? null;
   const [newCat, setNewCat] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string | null>(null);
-  const [safety, setSafety] = useState<BackupFile | null>(null);
+  const [copies, setCopies] = useState<BackupFile[]>([]);
 
   useEffect(() => {
-    store.safetyCopy().then(setSafety).catch(() => {});
     navigator.storage?.persisted?.().then(setPersisted).catch(() => {});
     navigator.storage?.estimate?.().then((e) => e.usage !== undefined && setUsage(`${(e.usage / 1024).toFixed(0)} KB`)).catch(() => {});
   }, []);
+
+  useEffect(() => { store.safetyCopies().then(setCopies).catch(() => {}); }, [email]);
 
   const saveFile = async (backup: BackupFile, name: string, isCurrent: boolean) => {
     const data = JSON.stringify(backup, null, 1);
@@ -73,6 +78,8 @@ export function Settings({ installPrompt }: { installPrompt: { prompt: () => voi
     <section class="screen">
       <header class="screen-head"><h1>Settings</h1></header>
       {msg && <Banner kind={msg.kind} onClose={() => setMsg(null)}>{msg.text}</Banner>}
+
+      <Account />
 
       <div class="card">
         <h2>Categories</h2>
@@ -128,12 +135,12 @@ export function Settings({ installPrompt }: { installPrompt: { prompt: () => voi
             <option value={30}>Every month</option>
           </select>
         </label>
-        {safety && (
-          <p class="muted small">
-            MyTrack kept a copy of your data from before its last storage update ({new Date(safety.exportedAt).toLocaleDateString()}).{' '}
-            <button type="button" class="link-btn" onClick={() => saveFile(safety, 'mytrack-before-update.json', false)}>Save that copy</button>
+        {copies.map((c) => (
+          <p class="muted small" key={c.exportedAt}>
+            MyTrack kept a copy of this device’s earlier data ({new Date(c.exportedAt).toLocaleString()}, {c.tasks.length} {c.tasks.length === 1 ? 'task' : 'tasks'}).{' '}
+            <button type="button" class="link-btn" onClick={() => saveFile(c, `mytrack-copy-${c.exportedAt.slice(0, 10)}.json`, false)}>Save that copy</button>
           </p>
-        )}
+        ))}
       </div>
 
       <div class="card">
@@ -142,7 +149,7 @@ export function Settings({ installPrompt }: { installPrompt: { prompt: () => voi
           <li><span>Stored data</span><strong>{state.tasks.length} tasks, {state.checkOffs.length} check-offs{usage ? ` (${usage})` : ''}</strong></li>
           <li><span>Protected storage</span><strong>{persisted === null ? 'Unknown' : persisted ? 'Yes' : 'Not granted'}</strong></li>
           <li><span>Installed as app</span><strong>{isStandalone() ? 'Yes' : 'No'}</strong></li>
-          <li><span>Version</span><strong>{__APP_VERSION__}</strong></li>
+          <li><span>Version</span><strong>{__APP_VERSION__}{BUILD_LABEL && ` (${BUILD_LABEL}, ${__BUILD_TIME__})`}</strong></li>
         </ul>
         {!isStandalone() && (
           <p class="small">
@@ -158,12 +165,12 @@ export function Settings({ installPrompt }: { installPrompt: { prompt: () => voi
         )}
       </div>
 
-      <p class="muted small center pad">MyTrack keeps all data on this device. Nothing is sent to a server.</p>
+      <p class="muted small center pad">{email ? 'Your data is stored on this device and in your account.' : 'MyTrack keeps all data on this device. Nothing is sent to a server.'}</p>
 
       {pending && (
         <Modal title="Restore this backup?" onClose={() => setPending(null)}>
           <p>Backup from <strong>{new Date(pending.exportedAt).toLocaleString()}</strong> with {pending.tasks.length} tasks and {pending.checkOffs.length} check-offs.</p>
-          <p><strong>This replaces all data on this device.</strong> Consider making a backup of the current data first.</p>
+          <p><strong>{email ? 'This replaces the data in your account and on all your devices.' : 'This replaces all data on this device.'}</strong> Consider making a backup of the current data first.</p>
           <div class="stack">
             <button type="button" class="btn danger" onClick={confirmImport}>Replace my data</button>
             <button type="button" class="btn ghost" onClick={() => setPending(null)}>Cancel</button>

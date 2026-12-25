@@ -42,6 +42,10 @@ export class AppStore {
     index: new CheckIndex([]), saveError: null,
   };
   private listeners = new Set<() => void>();
+  /** Called when changes made here have been saved on the device. */
+  onSaved: () => void = () => {};
+  /** Counts changes made here, so reload() notices one made while it was reading. */
+  private changes = 0;
 
   constructor(private repo: Repository) {}
 
@@ -59,7 +63,9 @@ export class AppStore {
 
   /** Persist in the background; the screen has already updated. */
   private persist(...changes: Change[]) {
-    this.repo.write(changes).catch((e) => {
+    if (changes.length === 0) return;
+    this.changes++;
+    this.repo.write(changes).then(() => this.onSaved()).catch((e) => {
       console.error(e);
       this.set({ saveError: 'A change could not be saved on this device. Please export a backup.' });
     });
@@ -83,6 +89,17 @@ export class AppStore {
     this.set({
       ready: true, tasks, categories: sortCats(categories), checkOffs: live(snap.checkOffs), settings,
     });
+  }
+
+  /** Shows what is stored now, after a sync brought in records from other devices. */
+  async reload(): Promise<void> {
+    for (;;) {
+      const before = this.changes;
+      const snap = await this.repo.loadAll();
+      if (this.changes !== before) continue;
+      this.set({ tasks: live(snap.tasks), categories: sortCats(live(snap.categories)), checkOffs: live(snap.checkOffs) });
+      return;
+    }
   }
 
   // ---------- tasks ----------
@@ -256,11 +273,13 @@ export class AppStore {
       { store: 'settings', record: settings },
     ]);
     this.set({ tasks, categories: sortCats(categories), checkOffs, settings, saveError: null });
+    this.onSaved();
   }
 
-  /** The data as it was before the last storage upgrade, or null if there is none. */
-  async safetyCopy(): Promise<BackupFile | null> {
-    return (await this.repo.loadSafetyCopy())?.backup ?? null;
+  /** Copies of the data from before a storage upgrade or before connecting to an account, oldest first. */
+  async safetyCopies(): Promise<BackupFile[]> {
+    const copies = (await this.repo.loadSafetyCopies()).map((c) => c.backup);
+    return copies.sort((a, b) => a.exportedAt.localeCompare(b.exportedAt));
   }
 }
 

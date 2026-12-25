@@ -1,17 +1,23 @@
 {
   "name": "mytrack",
-  "version": "0.4.0",
-  "description": "MyTrack - recurring task checklist with scores (stage 1, local only)",
+  "version": "0.5.0",
+  "description": "MyTrack - recurring task checklist with scores and optional sync",
   "scripts": {
     "dev": "vite",
+    "dev:offline": "vite --mode offline --host 127.0.0.1 --port 4392 --strictPort",
+    "server:offline": "node supabase/tests/server.mjs",
+    "build:beta": "tsc && vite build --mode beta --outDir dist-beta",
+    "beta": "npm run build:beta && vite preview --outDir dist-beta --host 127.0.0.1 --port 4391 --strictPort",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
+    "@supabase/auth-js": "^2.121.0",
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@preact/preset-vite": "^2.10.6",
     "fake-indexeddb": "^6.2.9",
     "typescript": "^7.1.2",

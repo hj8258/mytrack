@@ -3,7 +3,9 @@ import { Scores } from './Scores';
 import { Settings } from './Settings';
 import { Tasks } from './Tasks';
 import { Today } from './Today';
-import { useStore, useToday } from './hooks';
+import { BUILD_LABEL } from '../config';
+import { Banner } from './components';
+import { useStore, useSync, useToday } from './hooks';
 
 type Screen = 'today' | 'tasks' | 'scores' | 'settings';
 
@@ -18,6 +20,7 @@ const NAV: { id: Screen; label: string; icon: string }[] = [
 
 export function App() {
   const [state] = useStore();
+  const sessionEnded = useSync()?.[0].phase === 'signedOut';
   const today = useToday();
   const [screen, setScreen] = useState<Screen>(() => (location.hash.slice(1) as Screen) || 'today');
   const [date, setDate] = useState(today);
@@ -51,7 +54,7 @@ export function App() {
   return (
     <div class="app">
       <nav class="nav" aria-label="Main">
-        <div class="brand"><span class="brand-mark">✓</span> MyTrack</div>
+        <div class="brand"><span class="brand-mark">✓</span> MyTrack {BUILD_LABEL}</div>
         {NAV.map((n) => (
           <button
             type="button" key={n.id} class={screen === n.id ? 'on' : ''} aria-current={screen === n.id ? 'page' : undefined}
@@ -65,6 +68,9 @@ export function App() {
         ))}
       </nav>
       <main>
+        {sessionEnded && screen !== 'settings' && (
+          <Banner kind="warn">Sync is paused. <button type="button" class="link-btn" onClick={() => setScreen('settings')}>Sign in again</button></Banner>
+        )}
         {screen === 'today' && <Today today={today} date={date} setDate={setDate} goTo={setScreen} installPrompt={installPrompt} />}
         {screen === 'tasks' && <Tasks today={today} />}
         {screen === 'scores' && <Scores today={today} openDay={(d) => { setDate(d); setScreen('today'); }} />}

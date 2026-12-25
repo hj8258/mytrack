@@ -16,7 +16,7 @@ export type Change =
 
 export type StoreName = Change['store'];
 
-/** Copy of the data as it was before an upgrade of the storage format. */
+/** Copy of the data as it was before an upgrade of the storage format or before connecting to an account. */
 export interface SafetyCopy {
   id: string;
   backup: BackupFile;
@@ -30,5 +30,5 @@ export interface Repository {
   loadAll(): Promise<Snapshot>;
   /** Adds or replaces records. Either all changes are saved or none. */
   write(changes: Change[]): Promise<void>;
-  loadSafetyCopy(): Promise<SafetyCopy | null>;
+  loadSafetyCopies(): Promise<SafetyCopy[]>;
 }

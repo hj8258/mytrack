@@ -64,7 +64,7 @@ describe('upgrade of a version 1 database', () => {
     expect(store.state.settings).toEqual(v1.settings);
     expect(store.state.checkOffs.map((c) => c.id).sort()).toEqual(upgradedIds);
 
-    const copy = await store.safetyCopy();
+    const [copy] = await store.safetyCopies();
     expect(copy).toMatchObject({ schemaVersion: 1, tasks: v1.tasks, checkOffs: v1.checkOffs });
     expect(typeof parseBackup(JSON.parse(JSON.stringify(copy)))).toBe('object');
 
@@ -74,7 +74,7 @@ describe('upgrade of a version 1 database', () => {
 
   it('makes no safety copy on a new device', async () => {
     const { store } = await start(new IDBFactory());
-    expect(await store.safetyCopy()).toBeNull();
+    expect(await store.safetyCopies()).toEqual([]);
     expect(store.state.categories.map((c) => c.name)).toEqual(['Health']);
   });
 
@@ -105,7 +105,7 @@ describe('upgrade of a version 1 database', () => {
     const factory = new IDBFactory();
     const onSuperseded = vi.fn();
     await new IndexedDbRepository({ onSuperseded }, factory).loadAll();
-    await new Promise((resolve) => { factory.open('mytrack', 3).onsuccess = resolve; });
+    await new Promise((resolve) => { factory.open('mytrack', 99).onsuccess = resolve; });
     expect(onSuperseded).toHaveBeenCalledOnce();
   });
 });

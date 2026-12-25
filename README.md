@@ -1,6 +1,8 @@
-# MyTrack (stage 1: local test version)
+# MyTrack
 
-MyTrack is a checklist for recurring tasks (medication, exercise, household…) with daily, weekly and monthly completion scores. In this version all data stays on each device. Nothing is sent to a server.
+MyTrack is a checklist for recurring tasks (medication, exercise, household…) with daily, weekly and monthly completion scores. It works without an account, and then all data stays on the device.
+
+With an account, the same tasks appear on all your devices. The data is then also stored in a Supabase database. Each user can read only their own data in the app, but whoever administers the database can see what is stored there. Accounts are created by the administrator; there is no public sign-up.
 
 ## Put it online with GitHub Pages (one time, about 10 minutes)
 
@@ -19,7 +21,7 @@ The app works offline once installed.
 
 ## Backups
 
-Data saves automatically. Use **Settings → Back up** now and then (a reminder appears after 7 days). On iPhone, save the file to iCloud Drive. **Restore from file** brings a backup back, or moves your data to another device.
+Data saves automatically. Sync is not a backup: a task deleted on one device is deleted on all of them. Use **Settings → Back up** now and then (a reminder appears after 7 days). On iPhone, save the file to iCloud Drive. **Restore from file** brings a backup back, or moves your data to another device.
 
 ## Updating the app
 
@@ -31,7 +33,9 @@ Upload changed files to the repository the same way. GitHub rebuilds the app aut
 npm install
 npm run dev      # local dev server
 npm test         # schedule and scoring tests
-npm run build    # production build in dist/
+npm run build    # production build in dist/, connected to the live database
+npm run beta     # test build with accounts, against the Supabase test project
+npm run server:offline + npm run dev:offline   # accounts without the internet
 ```
 
-Code layout: `src/domain` (schedules and scoring, pure functions), `src/storage` (repository interface + IndexedDB), `src/app` (state), `src/ui` (screens). Stage 2 replaces the IndexedDB repository with a server API.
+Code layout: `src/domain` (schedules and scoring, pure functions), `src/storage` (repository interface + IndexedDB), `src/app` (state), `src/ui` (screens). `supabase` (database for sync, with its tests), `src/sync` (sign-in and sync). `docs` and `CLAUDE.md` are kept local.

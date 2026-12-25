@@ -211,7 +211,7 @@ main { padding: max(12px, env(safe-area-inset-top)) 16px calc(var(--nav-h) + env
 .field > span { font-size: 0.85rem; font-weight: 650; color: var(--muted); }
 .field.inline { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
 .field.inline > span { color: var(--ink); font-size: 0.95rem; font-weight: 500; }
-input:not([type]), input[type="text"], input[type="number"], input[type="date"], select {
+input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], select {
   min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); width: 100%;
 }
 .field.inline input, .field.inline select { width: auto; }
